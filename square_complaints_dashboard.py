@@ -47,35 +47,41 @@ st.markdown("""
 def get_snowflake_connection():
     """Initialize Snowflake connection"""
     try:
+        # Show connection attempt
+        st.info("Attempting to connect to Snowflake...")
+        
         # Configure connection parameters from secrets
         connection_params = {
-            "user": st.secrets.get("snowflake_user", st.secrets["snowflake"].get("user", "MKOSTECKI@SQUAREUP.COM")),
-            "account": st.secrets.get("snowflake_account", st.secrets["snowflake"].get("account", "SQUAREINC-SQUARE")),
-            "warehouse": st.secrets.get("snowflake_warehouse", st.secrets["snowflake"].get("warehouse", "ADHOC__LARGE")),
+            "user": st.secrets["snowflake"]["user"],
+            "account": st.secrets["snowflake"]["account"],
+            "warehouse": st.secrets["snowflake"]["warehouse"],
             "database": "FIVETRAN",
             "schema": "APP_SUPPORT"
         }
         
-        # Add authentication method
-        authenticator = st.secrets.get("snowflake_authenticator", st.secrets["snowflake"].get("authenticator"))
-        if authenticator:
-            connection_params["authenticator"] = authenticator
-        
         # Add role if specified
-        role = st.secrets.get("snowflake_role", st.secrets["snowflake"].get("role"))
-        if role:
-            connection_params["role"] = role
+        if "role" in st.secrets["snowflake"]:
+            connection_params["role"] = st.secrets["snowflake"]["role"]
         
-        # Add password if using password authentication
-        password = st.secrets.get("snowflake_password", st.secrets["snowflake"].get("password"))
-        if password and authenticator != "externalbrowser":
-            connection_params["password"] = password
+        # For cloud deployment, we need to handle authentication differently
+        # Try password authentication first, then fall back to other methods
+        if "password" in st.secrets["snowflake"]:
+            connection_params["password"] = st.secrets["snowflake"]["password"]
+        elif "authenticator" in st.secrets["snowflake"]:
+            auth = st.secrets["snowflake"]["authenticator"]
+            if auth != "externalbrowser":  # externalbrowser won't work in cloud
+                connection_params["authenticator"] = auth
+            else:
+                st.error("External browser authentication is not supported in Streamlit Cloud. Please use password authentication or contact your Snowflake admin.")
+                return None
         
         conn = snowflake.connector.connect(**connection_params)
+        st.success("Successfully connected to Snowflake!")
         return conn
     except Exception as e:
         st.error(f"Failed to connect to Snowflake: {str(e)}")
         st.error("Please check your Snowflake credentials in the secrets configuration.")
+        st.info("For Streamlit Cloud deployment, you may need to use password authentication instead of external browser authentication.")
         return None
 
 # Data loading functions
